@@ -4,14 +4,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const saveButton = document.getElementById('saveButton');
 
     // --- Configuration ---
-    const WIDTH = 100;
-    const HEIGHT = 385; // Increased height to fit 9 holes
+    const WIDTH = 60;
+    const HEIGHT = 335; // Increased height to fit 9 holes
     canvas.height = HEIGHT; // Set canvas height dynamically
 
     const NUM_FRONT_HOLES = 9;
     const HOLE_RADIUS = 12;
     const X_CENTER = WIDTH / 2;
-    const OFFSET_AMOUNT = 20; // Horizontal offset for the second hole (Index 1)
+    const OFFSET_AMOUNT = 12; // Horizontal offset for the second hole (Index 1)
 
     // Define X positions for all 9 holes. Hole 1 (Index 1) is offset right.
     const HOLE_X_POSITIONS = [
@@ -28,16 +28,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // UPDATED Y POSITIONS for 9 holes (5, gap, 4)
     const HOLE_Y_POSITIONS = [
-        40,      // Hole 0
-        75,      // Hole 1
-        110,     // Hole 2
-        145,     // Hole 3
-        180,     // Hole 4 (End of first group of 5)
+        15,      // Hole 0
+        50,      // Hole 1
+        85,     // Hole 2
+        120,     // Hole 3
+        155,     // Hole 4 (End of first group of 5)
         
-        240,     // Hole 5 (Start of second group of 4, with a large gap)
-        275,     // Hole 6
-        310,     // Hole 7
-        345      // Hole 8 (The new 9th hole)
+        215,     // Hole 5 (Start of second group of 4, with a large gap)
+        250,     // Hole 6
+        285,     // Hole 7
+        320      // Hole 8 (The new 9th hole)
     ];
 
     // FINGERING STATES: 0: Empty, 1: Full, 2: Right-Half, 3: Left-Half
