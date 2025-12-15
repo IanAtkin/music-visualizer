@@ -1,0 +1,39 @@
+body {
+    font-family: Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-top: 20px;
+    background-color: white;
+}
+
+#controls {
+    margin-bottom: 20px;
+    text-align: center;
+}
+
+#chordNameInput {
+    font-size: 24px;
+    font-weight: bold;
+    text-align: center;
+    border: none;
+    border-bottom: 2px solid black;
+    width: 100px;
+}
+
+#saveButton {
+    padding: 10px 20px;
+    background-color: #007bff;
+    color: white;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 16px;
+    transition: background-color 0.3s;
+}
+
+#fretboardCanvas {
+    /* Set to black on white as requested */
+    /*border: 1px solid black;*/
+    background-color: white;
+}

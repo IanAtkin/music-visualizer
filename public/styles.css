@@ -1,0 +1,79 @@
+/*
+ * styles.css
+ * Enhanced Menu Styles
+ */
+
+/* === 1. Global Reset and Layout === */
+body {
+    font-family: Arial, Helvetica, sans-serif;
+    background-color: #f4f7f9; /* Light, calming background */
+    margin: 0;
+    padding: 0;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center; /* Center the entire menu block vertically */
+}
+
+/* === 2. Menu Container === */
+.menu-wrapper {
+    background-color: #ffffff;
+    border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+    padding: 30px;
+    width: 100%;
+    max-width: 450px; /* Constrain the width */
+    text-align: center;
+}
+
+.main-title {
+    color: #34495e; /* Dark, professional color */
+    font-size: 28px;
+    margin-bottom: 25px;
+    font-weight: 600;
+}
+
+/* === 3. Link/Menu Item Styling === */
+.link-container {
+    display: flex;
+    flex-direction: column;
+    gap: 15px; /* Vertical space between links */
+}
+
+.menu-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    
+    /* Appearance */
+    text-decoration: none;
+    background-color: #ecf0f1; /* Very light gray block */
+    color: #2c3e50; /* Dark text */
+    padding: 15px 20px;
+    border-radius: 8px;
+    font-size: 18px;
+    font-weight: 500;
+    
+    /* Animation */
+    transition: background-color 0.3s ease, transform 0.2s ease, box-shadow 0.3s ease;
+}
+
+/* Hover Effect: The 'Spice' */
+.menu-item:hover {
+    background-color: #3498db; /* Blue highlight */
+    color: #ffffff; /* White text */
+    transform: translateY(-3px); /* Subtle lift effect */
+    box-shadow: 0 6px 15px rgba(52, 152, 219, 0.4); /* Matching blue shadow */
+}
+
+/* Arrow Styling */
+.arrow {
+    font-size: 22px;
+    line-height: 1;
+    font-weight: bold;
+    transition: transform 0.2s ease;
+}
+
+.menu-item:hover .arrow {
+    transform: translateX(5px); /* Arrow slides slightly right on hover */
+}
