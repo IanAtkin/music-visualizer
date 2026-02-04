@@ -1,192 +1,202 @@
 document.addEventListener('DOMContentLoaded', () => {
     const canvas = document.getElementById('xaphoonCanvas');
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { alpha: false });
     const saveButton = document.getElementById('saveButton');
-
-    // --- Configuration ---
-    const WIDTH = 60;
-    const HEIGHT = 335; // Increased height to fit 9 holes
-    canvas.height = HEIGHT; // Set canvas height dynamically
-
+    const resetButton = document.getElementById('resetButton');
+    const playButton = document.getElementById('playButton');
+    const WIDTH = 100;
+    const HEIGHT = 315;
+    canvas.height = HEIGHT;
     const NUM_FRONT_HOLES = 9;
-    const HOLE_RADIUS = 12;
+    const HOLE_RADIUS = 10;
     const X_CENTER = WIDTH / 2;
-    const OFFSET_AMOUNT = 12; // Horizontal offset for the second hole (Index 1)
-
-    // Define X positions for all 9 holes. Hole 1 (Index 1) is offset right.
-    const HOLE_X_POSITIONS = [
-        X_CENTER,           // Hole 0
-        X_CENTER + OFFSET_AMOUNT, // Hole 1 - OFFSET
-        X_CENTER,           // Hole 2
-        X_CENTER,           // Hole 3
-        X_CENTER,           // Hole 4
-        X_CENTER,           // Hole 5
-        X_CENTER,           // Hole 6
-        X_CENTER,           // Hole 7
-        X_CENTER            // Hole 8 (The new 9th hole)
-    ];
-
-    // UPDATED Y POSITIONS for 9 holes (5, gap, 4)
-    const HOLE_Y_POSITIONS = [
-        15,      // Hole 0
-        50,      // Hole 1
-        85,     // Hole 2
-        120,     // Hole 3
-        155,     // Hole 4 (End of first group of 5)
-        
-        215,     // Hole 5 (Start of second group of 4, with a large gap)
-        250,     // Hole 6
-        285,     // Hole 7
-        320      // Hole 8 (The new 9th hole)
-    ];
-
-    // FINGERING STATES: 0: Empty, 1: Full, 2: Right-Half, 3: Left-Half
+    const OFFSET_AMOUNT = 21;
+    const HOLE_X_POSITIONS = [X_CENTER, X_CENTER + OFFSET_AMOUNT, X_CENTER, X_CENTER, X_CENTER, X_CENTER, X_CENTER, X_CENTER, X_CENTER];
+    const HOLE_Y_POSITIONS = [15, 48, 85, 119, 152, 196, 230, 264, 296];
+    // High register frequencies (C5 to C6 range) + D6 for all-open
+    const HOLE_FREQUENCIES = [1046.50, 987.77, 880.00, 783.99, 698.46, 659.25, 587.33, 523.25, 466.16];
+    const ALL_OPEN_FREQ = 1174.66; // D6
     const FINGERING_CYCLE = 4;
+    let holeStates = new Array(NUM_FRONT_HOLES).fill(0);
+    let audioCtx = null;
 
-    // --- State/Data Model ---
-    // Initialize state array for 9 holes
-    let holeStates = new Array(NUM_FRONT_HOLES).fill(0); 
+    // Half-hole pitch bend: ~half semitone higher (≈50 cents)
+    const HALF_HOLE_BEND = Math.pow(2, 1/24); // ≈1.0293 multiplier
 
-    // --- Drawing Utility Function (Remains the same) ---
+    function createSaxVoice(freq, state, startTime, isAllOpen = false) {
+        if (!isAllOpen && state === 0) return; // skip open holes unless all-open note
+
+        // Main reed oscillator – sawtooth for rich, bright harmonics (sax-like)
+        const reedOsc = audioCtx.createOscillator();
+        reedOsc.type = 'sawtooth';
+        reedOsc.frequency.setValueAtTime(freq, startTime);
+
+        // Subtle square wave for extra bite
+        const biteOsc = audioCtx.createOscillator();
+        biteOsc.type = 'square';
+        biteOsc.frequency.setValueAtTime(freq, startTime);
+
+        const biteGain = audioCtx.createGain();
+        biteGain.gain.setValueAtTime(0.15, startTime);
+        biteOsc.connect(biteGain);
+
+        // Breath noise
+        const bufferSize = audioCtx.sampleRate * 2;
+        const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+
+        const noiseSource = audioCtx.createBufferSource();
+        noiseSource.buffer = noiseBuffer;
+        noiseSource.loop = true;
+
+        const noiseGain = audioCtx.createGain();
+        noiseGain.gain.setValueAtTime(0.04, startTime);
+
+        // Sax formant filters (bandpass for characteristic "honk")
+        const formant1 = audioCtx.createBiquadFilter();
+        formant1.type = 'bandpass';
+        formant1.frequency.setValueAtTime(500, startTime);
+        formant1.Q.setValueAtTime(8, startTime);
+
+        const formant2 = audioCtx.createBiquadFilter();
+        formant2.type = 'bandpass';
+        formant2.frequency.setValueAtTime(1200, startTime);
+        formant2.Q.setValueAtTime(10, startTime);
+
+        // Vibrato LFO – classic saxophone vibrato
+        const vLFO = audioCtx.createOscillator();
+        vLFO.frequency.setValueAtTime(5.5, startTime);
+        const vGain = audioCtx.createGain();
+        vGain.gain.setValueAtTime(freq * 0.008, startTime); // depth
+        vLFO.connect(vGain);
+        vGain.connect(reedOsc.frequency);
+        vLFO.start(startTime);
+
+        // Volume envelope – longer attack and sustain for natural sax feel
+        const mainGain = audioCtx.createGain();
+        const attack = 0.15, decay = 0.3, sustain = 0.7, release = 0.5, duration = 1.2;
+        let maxVol = isAllOpen ? 5 : 4;
+
+        mainGain.gain.setValueAtTime(0, startTime);
+        mainGain.gain.linearRampToValueAtTime(maxVol, startTime + attack);
+        mainGain.gain.exponentialRampToValueAtTime(maxVol * sustain, startTime + attack + decay);
+        mainGain.gain.setValueAtTime(maxVol * sustain, startTime + duration);
+        mainGain.gain.exponentialRampToValueAtTime(0.001, startTime + duration + release);
+
+        // Routing
+        reedOsc.connect(formant1);
+        biteGain.connect(formant1);
+        noiseSource.connect(noiseGain);
+        noiseGain.connect(formant1);
+
+        formant1.connect(formant2);
+        formant2.connect(mainGain);
+        mainGain.connect(audioCtx.destination);
+
+        // Start and stop
+        reedOsc.start(startTime);
+        biteOsc.start(startTime);
+        noiseSource.start(startTime);
+
+        const stopTime = startTime + duration + release;
+        reedOsc.stop(stopTime);
+        biteOsc.stop(stopTime);
+        noiseSource.stop(stopTime);
+        vLFO.stop(stopTime);
+    }
+
+    function playXaphoon() {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const now = audioCtx.currentTime;
+
+        const anyHolesClosed = holeStates.some(s => s > 0);
+        if (!anyHolesClosed) {
+            createSaxVoice(ALL_OPEN_FREQ, 0, now, true);
+        } else {
+            holeStates.forEach((state, i) => {
+                if (state === 0) return; // skip open holes
+
+                let freq = HOLE_FREQUENCIES[i];
+
+                // Half-holes (state 2 or 3): raise pitch by ~half semitone
+                if (state === 2 || state === 3) {
+                    freq *= HALF_HOLE_BEND;
+                }
+
+                createSaxVoice(freq, state, now);
+            });
+        }
+    }
 
     function drawHole(cx, cy, state) {
         ctx.strokeStyle = 'black';
         ctx.lineWidth = 2;
-
-        // 1. Draw the basic white circle outline
         ctx.fillStyle = 'white';
+
+        // Base white circle
         ctx.beginPath();
         ctx.arc(cx, cy, HOLE_RADIUS, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
         if (state === 1) {
-            // State 1: Full Finger (Filled Black)
+            // Full closed (black)
             ctx.fillStyle = 'black';
             ctx.beginPath();
             ctx.arc(cx, cy, HOLE_RADIUS, 0, Math.PI * 2);
             ctx.fill();
         } else if (state === 2 || state === 3) {
-            // State 2 & 3: Half-Fingering
+            // Half-hole: right (2) or left (3)
             ctx.fillStyle = 'black';
             ctx.beginPath();
-
-            let startAngle, endAngle;
-            
-            if (state === 2) { 
-                // State 2: Right-Half (Black Right)
-                startAngle = Math.PI * 1.5; 
-                endAngle = Math.PI * 0.5;
-                ctx.arc(cx, cy, HOLE_RADIUS, startAngle, endAngle, false); 
-            } else { 
-                // State 3: Left-Half (Black Left)
-                startAngle = Math.PI * 0.5;
-                endAngle = Math.PI * 1.5; 
-                ctx.arc(cx, cy, HOLE_RADIUS, startAngle, endAngle, false); 
+            if (state === 2) {
+                ctx.arc(cx, cy, HOLE_RADIUS, -Math.PI/2, Math.PI/2, false);
+            } else {
+                ctx.arc(cx, cy, HOLE_RADIUS, -Math.PI/2, Math.PI/2, true);
             }
-            
-            ctx.lineTo(cx, cy); 
             ctx.closePath();
             ctx.fill();
 
-            // Redraw the center line and outline for clarity
-            ctx.strokeStyle = 'black';
-            ctx.lineWidth = 2;
+            // Sharp vertical line for clean half-hole look
             ctx.beginPath();
             ctx.moveTo(cx, cy - HOLE_RADIUS);
             ctx.lineTo(cx, cy + HOLE_RADIUS);
             ctx.stroke();
-            
-            ctx.beginPath();
-            ctx.arc(cx, cy, HOLE_RADIUS, 0, Math.PI * 2);
-            ctx.stroke();
-        }
-    }
-
-    // --- Drawing Function ---
-
-    function drawXaphoonChart() {
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-        for (let i = 0; i < NUM_FRONT_HOLES; i++) {
-            const holeX = HOLE_X_POSITIONS[i];
-            const holeY = HOLE_Y_POSITIONS[i];
-            drawHole(holeX, holeY, holeStates[i]);
         }
     }
 
     function draw() {
-        drawXaphoonChart();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+        holeStates.forEach((state, i) => drawHole(HOLE_X_POSITIONS[i], HOLE_Y_POSITIONS[i], state));
     }
 
-    // --- Event Handlers (Click and Save) ---
-    
-    canvas.addEventListener('click', (event) => {
-        const rect = canvas.getBoundingClientRect();
-        const x = event.clientX - rect.left;
-        const y = event.clientY - rect.top;
-
-        for (let i = 0; i < NUM_FRONT_HOLES; i++) {
-            const holeX = HOLE_X_POSITIONS[i];
-            const holeY = HOLE_Y_POSITIONS[i];
-            
-            const distanceSquared = (x - holeX) ** 2 + (y - holeY) ** 2;
-            
-            if (distanceSquared <= HOLE_RADIUS ** 2) {
+    canvas.addEventListener('click', (e) => {
+        const r = canvas.getBoundingClientRect();
+        const x = e.clientX - r.left, y = e.clientY - r.top;
+        holeStates.forEach((s, i) => {
+            if ((x - HOLE_X_POSITIONS[i])**2 + (y - HOLE_Y_POSITIONS[i])**2 <= HOLE_RADIUS**2) {
                 holeStates[i] = (holeStates[i] + 1) % FINGERING_CYCLE;
                 draw();
-                return;
             }
-        }
+        });
     });
 
-    // Save/Copy Button logic (Remains the same)
-    function performDownloadFallback() {
-        const link = document.createElement('a');
-        const filename = 'xaphoon_fingering_chart.png';
-        link.download = `${filename}`;
-        link.href = canvas.toDataURL('image/png');
-        link.click();
-        alert('Download started (Image copy to clipboard failed).');
-    }
+    playButton.addEventListener('click', playXaphoon);
+
+    resetButton.addEventListener('click', () => {
+    holeStates = new Array(NUM_FRONT_HOLES).fill(0); // Reset all holes to open (state 0)
+    draw(); // Redraw the canvas to show all holes open
+});
 
     saveButton.addEventListener('click', () => {
-        canvas.toBlob((blob) => {
-            if (blob) {
-                try {
-                    if (navigator.clipboard && navigator.clipboard.write) {
-                        const item = new ClipboardItem({ 'image/png': blob });
-                        navigator.clipboard.write([item])
-                            .then(() => {
-                                console.log('Image successfully copied to clipboard!');
-                                alert('Image copied to clipboard!');
-                            })
-                            .catch(err => {
-                                performDownloadFallback();
-                            });
-                    } else {
-                        performDownloadFallback();
-                    }
-                } catch (e) {
-                    performDownloadFallback();
-                }
-            } else {
-                console.error('Canvas failed to create blob.');
-                performDownloadFallback();
+        canvas.toBlob(b => {
+            if (b && navigator.clipboard?.write) {
+                navigator.clipboard.write([new ClipboardItem({'image/png': b})]).then(() => alert('Copied!'));
             }
         }, 'image/png');
     });
-
-    // --- Initial State (Reset for 9 holes) ---
-    holeStates = new Array(NUM_FRONT_HOLES).fill(0); 
-
-    // Re-applying the initial example to the first holes:
-    //holeStates[0] = 0; 
-    //holeStates[1] = 1; 
-    //holeStates[2] = 2; 
-    //holeStates[3] = 0; 
-    //holeStates[4] = 0; // End of first group
 
     draw();
 });
